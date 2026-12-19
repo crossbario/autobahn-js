@@ -10,9 +10,7 @@ on:
   workflow_dispatch:
 
 permissions:
-  contents: write      # For creating releases
-  id-token: write      # For npm provenance
-  pull-requests: read  # Required by identifiers.yml
+  contents: read      # Default read-only
 
 env:
   # Node 24 is current LTS (Krypton)
@@ -176,6 +174,12 @@ jobs:
       needs.check-release.outputs.should_release == 'true' &&
       needs.check-release.outputs.release_type == 'stable'
     runs-on: ubuntu-24.04
+    environment:
+      name: npm
+      url: https://www.npmjs.com/package/autobahn
+    permissions:
+      contents: read
+      id-token: write      # Required for OIDC Trusted Publishing / npm provenance
 
     steps:
       - name: Checkout code
@@ -196,14 +200,14 @@ jobs:
           python-version: '3.11'
 
       - name: Install Just
-        run: |
-          curl --proto '=https' --tlsv1.2 -sSf https://just.systems/install.sh | bash -s -- --to ~/bin
-          echo "$HOME/bin" >> $GITHUB_PATH
+        uses: taiki-e/install-action@v2
+        with:
+          tool: just@1.39.0
 
       - name: Install uv
-        run: |
-          curl -LsSf https://astral.sh/uv/install.sh | sh
-          echo "$HOME/.local/bin" >> $GITHUB_PATH
+        uses: astral-sh/setup-uv@v5
+        with:
+          version: '0.5.29'
 
       - name: Build packages
         run: |
@@ -236,8 +240,6 @@ jobs:
         run: |
           cd packages/autobahn
           npm publish --provenance --access public
-        env:
-          NODE_AUTH_TOKEN: ${{ secrets.NPM_TOKEN }}
 
       - name: Publish autobahn-xbr to npm
         run: |
@@ -245,8 +247,6 @@ jobs:
           # Update autobahn dependency from local to npm version before publishing
           npm pkg set dependencies.autobahn="^${{ needs.check-release.outputs.version }}"
           npm publish --provenance --access public
-        env:
-          NODE_AUTH_TOKEN: ${{ secrets.NPM_TOKEN }}
 
   # Stable Release: Create GitHub Release (after npm publish)
   release-stable:
